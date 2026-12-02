@@ -1,122 +1,105 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useEffect, useRef, useState } from 'react'
+import FormularioCep from './components/FormularioCep.jsx'
+import CartaoEndereco from './components/CartaoEndereco.jsx'
+import Historico from './components/Historico.jsx'
+import { buscarCep } from './services/viacep.js'
 import './App.css'
 
-function App() {
-  const [count, setCount] = useState(0)
+const CHAVE_HISTORICO = 'consulta-cep:historico'
+const MAXIMO_HISTORICO = 5
+
+// Lê o histórico salvo no navegador (ou começa vazio)
+function lerHistorico() {
+  try {
+    const salvo = JSON.parse(localStorage.getItem(CHAVE_HISTORICO))
+    return Array.isArray(salvo) ? salvo : []
+  } catch {
+    return []
+  }
+}
+
+export default function App() {
+  // Estados: tudo o que, quando muda, faz a tela ser desenhada de novo
+  const [cep, setCep] = useState('')
+  const [endereco, setEndereco] = useState(null)
+  const [carregando, setCarregando] = useState(false)
+  const [erro, setErro] = useState('')
+  const [historico, setHistorico] = useState(lerHistorico)
+
+  // Guarda o número da busca mais recente, para ignorar respostas atrasadas
+  const ultimaBusca = useRef(0)
+
+  // Sempre que o histórico mudar, salva no navegador
+  useEffect(() => {
+    try {
+      localStorage.setItem(CHAVE_HISTORICO, JSON.stringify(historico))
+    } catch {
+      // navegador sem armazenamento: segue sem salvar
+    }
+  }, [historico])
+
+  async function consultar(valor) {
+    const numeroDaBusca = ++ultimaBusca.current
+    setCarregando(true)
+    setErro('')
+    setEndereco(null)
+
+    try {
+      const dados = await buscarCep(valor)
+      if (numeroDaBusca !== ultimaBusca.current) return // chegou outra busca depois
+      setEndereco(dados)
+      setHistorico((atual) =>
+        [dados.cep, ...atual.filter((item) => item !== dados.cep)].slice(0, MAXIMO_HISTORICO),
+      )
+    } catch (e) {
+      if (numeroDaBusca !== ultimaBusca.current) return
+      setErro(e.message)
+    } finally {
+      if (numeroDaBusca === ultimaBusca.current) setCarregando(false)
+    }
+  }
+
+  function buscarDoHistorico(cepEscolhido) {
+    setCep(cepEscolhido)
+    consultar(cepEscolhido)
+  }
 
   return (
     <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+      <header className="topo">
+        <h1>📮 Consulta CEP</h1>
+        <p>Descubra o endereço de qualquer CEP do Brasil.</p>
+      </header>
 
-      <div className="ticks"></div>
+      <main className="conteudo">
+        <FormularioCep
+          valor={cep}
+          aoMudar={setCep}
+          aoBuscar={consultar}
+          carregando={carregando}
+        />
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+        <div className="status" aria-live="polite">
+          {carregando && <p className="carregando">Buscando endereço…</p>}
+          {erro && <p className="mensagem-erro caixa-erro">⚠ {erro}</p>}
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
+        {endereco && <CartaoEndereco endereco={endereco} />}
+
+        <Historico
+          ceps={historico}
+          aoEscolher={buscarDoHistorico}
+          aoLimpar={() => setHistorico([])}
+        />
+      </main>
+
+      <footer className="rodape">
+        Dados fornecidos pela{' '}
+        <a href="https://viacep.com.br/" target="_blank" rel="noreferrer">
+          ViaCEP
+        </a>
+        .
+      </footer>
     </>
   )
 }
-
-export default App
